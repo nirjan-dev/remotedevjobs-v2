@@ -1,0 +1,70 @@
+{
+  "$schema": "https://fencesandbox.com/schemas/fence.json",
+  "extends": "code",
+  "network": {
+    "allowedDomains": [
+      "api.llmgateway.io",
+      "opsapi.thedesk.tools",
+      "api.anthropic.com",
+      "api.openai.com",
+      "generativelanguage.googleapis.com"
+    ],
+    "deniedDomains": [
+      "169.254.169.254",
+      "metadata.google.internal",
+      "instance-data.ec2.internal"
+    ],
+    "allowLocalBinding": true,
+    "allowLocalOutbound": true,
+    "allowLocalOutboundPorts": [3000, 5432]
+  },
+  "filesystem": {
+    "denyRead": [
+      "~/.ssh/**",
+      "~/.aws/**",
+      "~/.gnupg/**",
+      "~/.config/gcloud/**",
+      "~/.config/gh/**",
+      "~/.config/cloudflare/**",
+      "~/.config/.wrangler/**",
+      "~/.config/fnox/**",
+      "~/.config/mise/age.txt",
+      "~/.fly/**",
+      "~/.kube/**",
+      "~/.docker/**",
+      "~/.n8n-cli/**",
+      "~/.password-store/**",
+      "~/.pypirc",
+      "~/.netrc",
+      "~/.git-credentials",
+      "~/.npmrc",
+      "~/.cargo/credentials.toml",
+      "fnox.local.toml",
+      ".fnox.local.toml"
+    ],
+    "allowWrite": [
+      ".",
+      "/tmp",
+      "~/.omp/**",
+      "~/.cache/**",
+      "~/.npm/_cacache",
+      "~/.npm/_npx",
+      "~/.local/share/pnpm/**",
+      "~/.local/share/mise/**"
+    ],
+    "denyWrite": [
+      "**/.env",
+      "**/.env.*",
+      "**/*.key",
+      "**/*.pem",
+      "**/*.p12",
+      "**/*.pfx",
+      "~/.config/fence/**",
+      "fnox.toml",
+      "fnox.local.toml"
+    ]
+  },
+  "command": {
+    "useDefaults": true
+  }
+}
