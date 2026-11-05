@@ -1,0 +1,14 @@
+#:schema https://fnox.jdx.dev/schema.json
+default_provider = "age"
+env = "exec"
+
+[providers.age]
+type = "age"
+recipients = ["age165tssxkzj2d6phwwcjfrya40xxuvcwwjc5g42e7arzzsdyaucdusaqgqhw"]
+
+[secrets]
+# Non-sensitive dev defaults live here as plaintext; secrets added via `fnox set`
+NUXT_PUBLIC_SITE_URL = { default = "https://remotedebjobs.net" }
+NODE_ENV = { default = "development" }
+DATABASE_URL= { provider = "age", value = "YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBJakxsSlQ3c0NsdldLTkhuN2NSQldPTGk5eDBvbTVnYUFIL3Z4NXVRREFvCkN4c1dnNzl4ZGQrUFhSZjN2YzFxQkI1NnUzaEhzaXZTRlA5MFJTZXkwMHcKLT4gYiwuS3YtZ3JlYXNlCjBrUXR1aTJaUXBTdnRpbS92ajBBbjBSVXNOc0NOSlAyNGhvZFdKeWlqaWJLZkR4QzlnCi0tLSAxWWcyZXFMYmNhOFZtVGZtd083WldtOE9hKy9xNG5EYkFINkl1MUtOQWtVCg3CrGoMim9cejIHXIENICPRyU8H8UyaSFp88j9cTUG3BFKxg3Jx4Pp6+IWx72r+V57yeUsOeeBPTvPxlOeqByetcMWLrF7fp7d/iNEApWJ4F1yoj0o=" }
+NUXT_WORKER_TOKEN= { provider = "age", value = "YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBaZ0RscWU0dGl0SG93SlR4dFd3SGNPWHA4R2dzaVMvZVBGNXhBa2JZL3owCitwS3VreVF1bmljM0pRbndKQXBFVzdmcXBLbzNURVYrSEdlTkdsU21mKzgKLT4gXkU/fT0mY3QtZ3JlYXNlIGtkCnZET2dic3JHQ2RGOQotLS0gQUUwVWZOZWNCeERBeTJiRlhNcXltZk9lVGptRWxZbDV3alUyQWtSVlJQOAp/kjwSv0BkaChzjyu7XDh6PQmg4L6v50o+AgXK73IOjBNTpdGJABNnm++OqpzifgycWVbsuFisI0QCAlO4Xcf6bmooIsLSDpL5q40pTIY7x12Q11O5vWc8V6cvL8YjjeI=" }
