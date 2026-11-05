@@ -16,7 +16,11 @@
     ],
     "allowLocalBinding": true,
     "allowLocalOutbound": true,
-    "allowLocalOutboundPorts": [3000, 5432]
+    "allowLocalOutboundPorts": [
+      3000,
+      5432,
+      9224
+    ]
   },
   "filesystem": {
     "denyRead": [
