@@ -1,6 +1,6 @@
 {
   "$schema": "https://fencesandbox.com/schemas/fence.json",
-  "extends": "code",
+  "extends": "code-relaxed",
   "network": {
     "allowedDomains": [
       "api.llmgateway.io",
