@@ -218,10 +218,12 @@ parameters, cookies and bodies never authenticate. Responses are `Cache-Control:
 | `limit` | 1–100, default 50 (out-of-range values are clamped). |
 | `locations` | Comma-separated location slugs, e.g. `worldwide,probably-worldwide`; a job matches if it has any of them. |
 
-Results are ordered by `createdAt ASC, id ASC`. `meta.nextCursor` is `null` once a
-page has fewer than `limit` rows; otherwise pass it back (with the same filters)
-to fetch the next page. Persist the last cursor (or the last `createdAt` for
-`since`) between polls.
+Results are ordered by `createdAt ASC, id ASC`. `meta.nextCursor` always points
+after the last returned row; when a page is empty it echoes the request's `cursor`
+(or is `null` if none was sent), so it is a durable watermark. `meta.hasMore` is
+`true` when more rows already exist after this page. Poll by passing the cursor
+back with the same filters while `hasMore` is true, then store the final
+`nextCursor` and resume from it on the next run.
 
 ```json
 {
@@ -233,7 +235,7 @@ to fetch the next page. Persist the last cursor (or the last `createdAt` for
     "locations": [{ "name": "Worldwide", "slug": "worldwide" }],
     "tags": ["Node.js"], "role": "Backend", "experienceLevel": "Senior", "duration": "Full Time"
   }],
-  "meta": { "limit": 50, "nextCursor": null }
+  "meta": { "limit": 50, "nextCursor": "opaque-cursor", "hasMore": false }
 }
 ```
 

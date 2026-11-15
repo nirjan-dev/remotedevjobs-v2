@@ -267,7 +267,7 @@ test('partner API returns the documented job shape without side effects', { time
   assert.equal(response.headers.get('cache-control'), 'no-store')
   assert.match(response.headers.get('content-type'), /^application\/json/)
   const body = response.json()
-  assert.deepEqual(body.meta, { limit: 50, nextCursor: null })
+  assert.deepEqual(body.meta, { limit: 50, nextCursor: cursorOf(`2026-01-03T00:00:00.000000Z|${uuid(2)}`), hasMore: false })
   assert.deepEqual(body.data, [
     {
       id: uuid(1),
@@ -334,10 +334,10 @@ test('partner API locations filter matches any listed slug', { timeout: 30000 },
   assert.deepEqual(response.json().data.map(job => job.id), [uuid(1), uuid(2), uuid(4)])
   assert.deepEqual(response.json().data[2].locations.map(location => location.slug).sort(), ['europe', 'worldwide'])
   const none = await harness.request('/api/v1/jobs?locations=antarctica', { headers: partner() })
-  assert.deepEqual(none.json().data, [])
+  assert.deepEqual(none.json(), { data: [], meta: { limit: 50, nextCursor: null, hasMore: false } })
 })
 
-test('partner API cursor paging returns every row once in createdAt, id order', { timeout: 30000 }, async () => {
+test('partner API cursor paging returns every row once in createdAt, id order and stays resumable', { timeout: 30000 }, async () => {
   await harness.reset()
   // Includes identical timestamps (id tie-break) and rows differing only below millisecond precision.
   const specs = [
@@ -351,28 +351,47 @@ test('partner API cursor paging returns every row once in createdAt, id order', 
   ]
   await harness.seedPartnerJobs(specs)
   const expected = [uuid(3), uuid(7), uuid(5), uuid(1), uuid(2), uuid(6), uuid(4)]
-  const seen = []
-  const pageSizes = []
-  let cursor = null
-  do {
-    const response = await harness.assertNoWork(() => harness.request(`/api/v1/jobs?limit=3${cursor ? `&cursor=${cursor}` : ''}`, { headers: partner() }))
+  const page = async (query) => {
+    const response = await harness.assertNoWork(() => harness.request(`/api/v1/jobs?${query}`, { headers: partner() }))
     assert.equal(response.status, 200, response.text)
-    const { data, meta } = response.json()
+    return response.json()
+  }
+  const seen = []
+  const pages = []
+  let cursor = null
+  for (let hasMore = true; hasMore;) {
+    const { data, meta } = await page(`limit=3${cursor ? `&cursor=${cursor}` : ''}`)
     assert.equal(meta.limit, 3)
     seen.push(...data.map(job => job.id))
-    pageSizes.push(data.length)
+    pages.push([data.length, meta.hasMore])
+    assert.ok(meta.nextCursor, 'Non-empty pages always return a cursor')
     cursor = meta.nextCursor
-    assert.ok(pageSizes.length <= 4, 'Cursor paging did not terminate')
-  } while (cursor)
+    hasMore = meta.hasMore
+    assert.ok(pages.length <= 4, 'Cursor paging did not terminate')
+  }
   assert.deepEqual(seen, expected)
-  assert.deepEqual(pageSizes, [3, 3, 1])
+  assert.deepEqual(pages, [[3, true], [3, true], [1, false]])
+  assert.equal(cursor, cursorOf(`2026-01-02T00:00:00.000000Z|${uuid(4)}`), 'Final cursor points at the last returned row')
 
-  const clamped = await harness.request('/api/v1/jobs?limit=1000', { headers: partner() })
-  assert.equal(clamped.json().meta.limit, 100)
-  const first = await harness.request('/api/v1/jobs?limit=2&since=2026-01-01T00:00:00.5Z', { headers: partner() })
-  assert.deepEqual(first.json().data.map(job => job.id), [uuid(1), uuid(2)])
-  const rest = await harness.request(`/api/v1/jobs?limit=2&since=2026-01-01T00:00:00.5Z&cursor=${first.json().meta.nextCursor}`, { headers: partner() })
-  assert.deepEqual(rest.json().data.map(job => job.id), [uuid(6), uuid(4)])
+  // A drained cursor is echoed back, so a stored watermark survives empty polls and picks up later rows.
+  assert.deepEqual(await page(`limit=3&cursor=${cursor}`), { data: [], meta: { limit: 3, nextCursor: cursor, hasMore: false } })
+  await harness.seedPartnerJobs([{ id: uuid(8), createdAt: '2026-01-03 00:00:00' }])
+  const resumed = await page(`limit=3&cursor=${cursor}`)
+  assert.deepEqual(resumed.data.map(job => job.id), [uuid(8)])
+  assert.deepEqual(resumed.meta, { limit: 3, nextCursor: cursorOf(`2026-01-03T00:00:00.000000Z|${uuid(8)}`), hasMore: false })
+
+  // Exactly `limit` rows with nothing after them is not "more".
+  const exact = await page('limit=8')
+  assert.equal(exact.data.length, 8)
+  assert.equal(exact.meta.hasMore, false)
+  const clamped = await page('limit=1000')
+  assert.equal(clamped.meta.limit, 100)
+  const first = await page('limit=2&since=2026-01-01T00:00:00.5Z')
+  assert.deepEqual(first.data.map(job => job.id), [uuid(1), uuid(2)])
+  assert.equal(first.meta.hasMore, true)
+  const rest = await page(`limit=2&since=2026-01-01T00:00:00.5Z&cursor=${first.meta.nextCursor}`)
+  assert.deepEqual(rest.data.map(job => job.id), [uuid(6), uuid(4)])
+  assert.equal(rest.meta.hasMore, true)
 })
 
 test('partner API rejects invalid since and cursor values', { timeout: 30000 }, async (t) => {

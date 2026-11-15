@@ -122,9 +122,10 @@ export default defineEventHandler(async (event) => {
     )
   }
 
-  const rows = await db.query.jobs.findMany({
+  // One extra row tells us whether another page exists without a count query.
+  const fetched = await db.query.jobs.findMany({
     where: and(...whereConditions),
-    limit,
+    limit: limit + 1,
     orderBy: [asc(jobs.createdAt), asc(jobs.id)],
     extras: {
       cursorCreatedAt: sql<string>`to_char(${jobs.createdAt}, 'YYYY-MM-DD"T"HH24:MI:SS.US')`.as('cursor_created_at'),
@@ -147,6 +148,7 @@ export default defineEventHandler(async (event) => {
     },
   })
 
+  const rows = fetched.slice(0, limit)
   const data: PartnerJob[] = rows.map(job => ({
     id: job.id,
     title: job.title,
@@ -170,7 +172,11 @@ export default defineEventHandler(async (event) => {
     data,
     meta: {
       limit,
-      nextCursor: last && rows.length === limit ? Buffer.from(`${last.cursorCreatedAt}Z|${last.id}`, 'utf8').toString('base64url') : null,
+      // Always resumable: the last returned row, or the caller's own (validated) cursor when nothing is new.
+      nextCursor: last
+        ? Buffer.from(`${last.cursorCreatedAt}Z|${last.id}`, 'utf8').toString('base64url')
+        : cursor ? String(query.cursor) : null,
+      hasMore: fetched.length > limit,
     },
   }
 })
