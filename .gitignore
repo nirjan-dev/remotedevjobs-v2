@@ -24,3 +24,5 @@ logs
 !.env.example
 fnox.local.toml
 .fnox.local.toml
+
+.vercel
