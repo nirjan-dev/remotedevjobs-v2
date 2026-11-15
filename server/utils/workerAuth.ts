@@ -15,6 +15,7 @@ export function requireWorkerAuthorization(event: H3Event) {
   const supplied = Buffer.from(credentials?.[1] ?? '')
   const expected = Buffer.from(token)
 
+  // Constant-time compare: an early exit on the first differing byte would leak a byte-by-byte timing oracle for the worker token.
   if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
     setResponseHeader(event, 'WWW-Authenticate', 'Bearer')
     throw createError({
