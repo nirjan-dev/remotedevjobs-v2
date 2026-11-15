@@ -185,9 +185,70 @@ endpoints. Test-only fetch interception blocks external provider access; no test
 mode or bypass is added to production handlers.
 
 Checks cover denied callers, missing server configuration, safe GET/HEAD calls
-with queued work present, authenticated ingestion → queue → persisted job, and
-anonymous public reads. The suite tears down its server processes and database
+with queued work present, authenticated ingestion → queue → persisted job,
+anonymous public reads, and the partner job feed (credentials, response shape,
+`since`/`locations` filters, cursor paging, invalid input). The suite tears down its server processes and database
 container. Docker and a usable `postgres:16-alpine` image are required.
+
+## Partner job feed API
+
+`GET /api/v1/jobs` is a read-only, credential-protected incremental feed of
+ingested jobs for trusted consumers (e.g. a personal job-search worker polling
+for new worldwide roles). It never ingests, processes the queue, or writes.
+
+### Token setup
+
+Generate a dedicated token with `openssl rand -hex 32` and set it as
+**`NUXT_PARTNER_API_TOKEN`** in the Vercel project's Production environment (and
+in the consumer's secret store), then redeploy. It must differ from
+`NUXT_WORKER_TOKEN`: the partner token is rejected by `/api/ingest/*` and
+`/api/queue/process`, and the worker token is rejected here. Like the worker
+token it is private runtime config: never `NUXT_PUBLIC_`, never in a URL.
+
+Send `Authorization: Bearer <token>`. Missing or wrong credentials return **401**
+with `WWW-Authenticate: Bearer`; an unset server token returns **503**. Query
+parameters, cookies and bodies never authenticate. Responses are `Cache-Control: no-store`.
+
+### Query parameters
+
+| Param | Meaning |
+|-------|---------|
+| `since` | ISO 8601 datetime with timezone (`2026-01-01T00:00:00Z`, `+05:45` offsets OK). Returns jobs **ingested** strictly after it (`createdAt`, not `postedAt`). Invalid → 400. |
+| `cursor` | Opaque `meta.nextCursor` from the previous page; continues strictly after it. Invalid → 400. |
+| `limit` | 1–100, default 50 (out-of-range values are clamped). |
+| `locations` | Comma-separated location slugs, e.g. `worldwide,probably-worldwide`; a job matches if it has any of them. |
+
+Results are ordered by `createdAt ASC, id ASC`. `meta.nextCursor` is `null` once a
+page has fewer than `limit` rows; otherwise pass it back (with the same filters)
+to fetch the next page. Persist the last cursor (or the last `createdAt` for
+`since`) between polls.
+
+```json
+{
+  "data": [{
+    "id": "uuid", "title": "…", "description": "<p>HTML</p>", "link": "https://…",
+    "provider": "remotive", "postedAt": "2026-01-01T12:00:00.000Z",
+    "createdAt": "2026-01-02T03:04:05.678Z", "salary": "$100000",
+    "company": { "name": "…", "slug": "…" },
+    "locations": [{ "name": "Worldwide", "slug": "worldwide" }],
+    "tags": ["Node.js"], "role": "Backend", "experienceLevel": "Senior", "duration": "Full Time"
+  }],
+  "meta": { "limit": 50, "nextCursor": null }
+}
+```
+
+`provider` is derived from the `link` host (`devremote`, `fourdayweek`,
+`himalayas`, `remoteok`, `remotive`, `trulyremote`, `workingnomads`) and is `null`
+when the stored link points elsewhere (some adapters store the employer's apply
+URL). `salary` is `null` when no salary was provided.
+
+```bash
+export BASE_URL=https://remotedevjobs.net
+# Set NUXT_PARTNER_API_TOKEN securely to the value configured on the server.
+curl --fail-with-body \
+  --header "Authorization: Bearer ${NUXT_PARTNER_API_TOKEN:?Set the partner token}" \
+  "${BASE_URL:?Set the server origin}/api/v1/jobs?locations=worldwide,probably-worldwide&since=2026-01-01T00:00:00Z&limit=50"
+```
 
 ## Project Structure
 

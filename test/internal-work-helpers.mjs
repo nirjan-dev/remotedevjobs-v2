@@ -67,6 +67,7 @@ async function stopChild(child) {
 
 export class InternalWorkHarness {
   token = `test-only-${randomBytes(24).toString('hex')}`
+  partnerToken = `test-only-partner-${randomBytes(24).toString('hex')}`
   container = `rdj-internal-test-${randomUUID()}`
   apps = []
   providerRequests = []
@@ -115,7 +116,7 @@ export class InternalWorkHarness {
     this.app = await this.startApp(this.token)
   }
 
-  async startApp(token) {
+  async startApp(token, partnerToken = this.partnerToken) {
     const port = await reservePort()
     // Do not inherit DATABASE_URL, .env loading options, Nuxt overrides, or provider credentials.
     const env = {
@@ -128,6 +129,7 @@ export class InternalWorkHarness {
       NITRO_HOST: '127.0.0.1', NITRO_PORT: String(port),
       DATABASE_URL: this.databaseURL,
       NUXT_WORKER_TOKEN: token,
+      NUXT_PARTNER_API_TOKEN: partnerToken,
       INTERNAL_WORK_FIXTURE_ORIGIN: this.fixtureOrigin,
     }
     const child = spawn(process.execPath, ['--import', fileURLToPath(new URL('./provider-preload.mjs', import.meta.url)), '.output/server/index.mjs'], {
@@ -163,6 +165,9 @@ export class InternalWorkHarness {
     // Error payloads may legitimately reflect a query parameter supplied by the caller.
     if (!path.includes(this.token)) {
       assert.ok(!text.includes(this.token), 'Server-only worker token leaked into an HTTP response')
+    }
+    if (!path.includes(this.partnerToken)) {
+      assert.ok(!text.includes(this.partnerToken), 'Server-only partner token leaked into an HTTP response')
     }
     return { status: response.status, headers: response.headers, text, json: () => JSON.parse(text) }
   }
@@ -201,6 +206,32 @@ export class InternalWorkHarness {
 
   async seedQueue() {
     await this.pool.query('INSERT INTO job_queues (link, job_details) VALUES ($1, $2)', [queuedJob.link, JSON.stringify(queuedJob)])
+  }
+
+  // Insert published jobs directly with explicit ingestion times (created_at, UTC, microsecond precision).
+  async seedPartnerJobs(specs) {
+    const insert = async (text, params) => (await this.pool.query(text, params)).rows[0].id
+    const lookup = (table, { name, slug }) => insert(`INSERT INTO "${table}" (name, slug) VALUES ($1, $2) ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name RETURNING id`, [name, slug])
+    const named = value => typeof value === 'string' ? { name: value, slug: value } : value
+    const companyId = await insert(`INSERT INTO companies (name, slug, description, logo) VALUES ('Partner Fixture Company', 'partner-fixture-company', '', '') ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name RETURNING id`, [])
+    const durationId = await lookup('durations', { name: 'Full Time', slug: 'full-time' })
+    const roleId = await lookup('roles', { name: 'Backend', slug: 'backend' })
+    const experienceLevelId = await lookup('experience_levels', { name: 'Senior', slug: 'senior' })
+    for (const spec of specs) {
+      const id = spec.id ?? randomUUID()
+      await this.pool.query(`INSERT INTO jobs (id, title, description, slug, link, salary, posted_at, created_at, company_id, duration_id, role_id, experience_level_id)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`, [
+        id, spec.title ?? 'Partner Fixture Job', spec.description ?? '<p>Synthetic partner job.</p>', `partner-job-${id}`,
+        spec.link ?? `https://remotive.com/remote-jobs/software-dev/partner-${id}`, spec.salary ?? '$120000',
+        spec.postedAt ?? '2025-12-01 00:00:00', spec.createdAt, companyId, durationId, roleId, experienceLevelId,
+      ])
+      for (const location of (spec.locations ?? ['worldwide']).map(named)) {
+        await this.pool.query('INSERT INTO jobs_to_locations (job_id, location_id) VALUES ($1, $2)', [id, await lookup('locations', location)])
+      }
+      for (const tag of (spec.tags ?? []).map(named)) {
+        await this.pool.query('INSERT INTO jobs_to_tags (job_id, tag_id) VALUES ($1, $2)', [id, await lookup('tags', tag)])
+      }
+    }
   }
 
   async assertNoWork(action, app = this.app) {

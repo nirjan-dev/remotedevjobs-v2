@@ -14,6 +14,9 @@ const endpoints = [
   '/api/queue/process',
 ]
 const authorized = () => ({ authorization: `Bearer ${harness.token}` })
+const partner = () => ({ authorization: `Bearer ${harness.partnerToken}` })
+const uuid = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const cursorOf = raw => Buffer.from(raw, 'utf8').toString('base64url')
 const rejectedMethod = status => assert.ok([404, 405].includes(status), `Expected method rejection (404/405), received ${status}`)
 
 // Register teardown before setup so partially failed fixture startup is cleaned up too.
@@ -104,10 +107,17 @@ test('GET HEAD and unsupported methods never perform internal work even with a v
   assert.equal(harness.providerRequests.length, 0)
 })
 
-test('unconfigured worker secret fails closed on every internal POST route', { timeout: 120000 }, async (t) => {
+test('unconfigured secrets fail closed on every internal POST route and the partner API', { timeout: 120000 }, async (t) => {
   await harness.reset()
   await harness.seedQueue()
-  const app = await harness.startApp('')
+  const app = await harness.startApp('', '')
+  for (const headers of [{}, partner(), authorized()]) {
+    await t.test(`GET /api/v1/jobs: ${headers.authorization ? 'bearer supplied' : 'anonymous'}`, async () => {
+      const response = await harness.assertNoWork(() => harness.request('/api/v1/jobs', { headers }, app), app)
+      assert.equal(response.status, 503)
+      assert.equal(response.headers.get('cache-control'), 'no-store')
+    })
+  }
   for (const endpoint of endpoints) {
     for (const authenticated of [false, true]) {
       await t.test(`${endpoint}: ${authenticated ? 'bearer supplied' : 'anonymous'}`, async () => {
@@ -192,4 +202,190 @@ test('authorized ingestion and processing persist a real relational job while pu
   assert.deepEqual(await harness.snapshot(), beforePage, 'Public page request changed the database')
   assert.equal(page.status, 200)
   assert.ok(!page.text.includes(harness.token), 'Private worker secret leaked into serialized Nuxt output')
+})
+
+test('partner API rejects absent, invalid, worker, or non-header credentials without work', { timeout: 60000 }, async (t) => {
+  await harness.reset()
+  await harness.seedPartnerJobs([{ createdAt: '2026-01-01 00:00:00' }])
+  const token = harness.partnerToken
+  const variants = [
+    { name: 'anonymous', headers: {} },
+    { name: 'wrong bearer', headers: { authorization: 'Bearer wrong-test-token' } },
+    { name: 'wrong same-length bearer', headers: { authorization: `Bearer ${token.slice(0, -1)}${token.endsWith('a') ? 'b' : 'a'}` } },
+    { name: 'worker token', headers: authorized() },
+    { name: 'malformed scheme', headers: { authorization: `Basic ${token}` } },
+    { name: 'extra bearer material', headers: { authorization: `Bearer ${token} extra` } },
+    { name: 'query-only token', query: `?token=${token}&partnerApiToken=${token}&access_token=${token}`, headers: {} },
+    { name: 'cookie-only token', headers: { cookie: `token=${token}; partnerApiToken=${token}; NUXT_PARTNER_API_TOKEN=${token}` } },
+  ]
+  for (const variant of variants) {
+    await t.test(variant.name, async () => {
+      const response = await harness.assertNoWork(() => harness.request(`/api/v1/jobs${variant.query || ''}`, { headers: variant.headers }))
+      assert.equal(response.status, 401)
+      assert.equal(response.headers.get('www-authenticate'), 'Bearer')
+      assert.equal(response.headers.get('cache-control'), 'no-store')
+    })
+  }
+})
+
+test('partner token cannot call internal ingestion or queue routes', { timeout: 60000 }, async (t) => {
+  await harness.reset()
+  await harness.seedQueue()
+  for (const endpoint of endpoints) {
+    await t.test(endpoint, async () => {
+      const response = await harness.assertNoWork(() => harness.request(endpoint, { method: 'POST', headers: partner() }))
+      assert.equal(response.status, 401)
+      assert.equal(response.headers.get('www-authenticate'), 'Bearer')
+    })
+  }
+})
+
+test('partner API returns the documented job shape without side effects', { timeout: 30000 }, async () => {
+  await harness.reset()
+  await harness.seedPartnerJobs([
+    {
+      id: uuid(1),
+      title: 'Staff Platform Engineer',
+      description: '<p>Synthetic platform role.</p>',
+      link: 'https://remotive.com/remote-jobs/software-dev/staff-platform-engineer-1',
+      salary: '$150000',
+      postedAt: '2025-12-24 08:30:00',
+      createdAt: '2026-01-02 03:04:05.678912',
+      locations: [{ name: 'Worldwide', slug: 'worldwide' }],
+      tags: [{ name: 'Node.js', slug: 'nodejs' }],
+    },
+    {
+      id: uuid(2),
+      link: 'https://boards.greenhouse.io/partner/jobs/2',
+      salary: 'unknown salary',
+      createdAt: '2026-01-03 00:00:00',
+      locations: [{ name: 'USA Only', slug: 'usa-only' }],
+    },
+  ])
+  const response = await harness.assertNoWork(() => harness.request('/api/v1/jobs', { headers: partner() }))
+  assert.equal(response.status, 200, response.text)
+  assert.equal(response.headers.get('cache-control'), 'no-store')
+  assert.match(response.headers.get('content-type'), /^application\/json/)
+  const body = response.json()
+  assert.deepEqual(body.meta, { limit: 50, nextCursor: null })
+  assert.deepEqual(body.data, [
+    {
+      id: uuid(1),
+      title: 'Staff Platform Engineer',
+      description: '<p>Synthetic platform role.</p>',
+      link: 'https://remotive.com/remote-jobs/software-dev/staff-platform-engineer-1',
+      provider: 'remotive',
+      postedAt: '2025-12-24T08:30:00.000Z',
+      createdAt: '2026-01-02T03:04:05.678Z',
+      salary: '$150000',
+      company: { name: 'Partner Fixture Company', slug: 'partner-fixture-company' },
+      locations: [{ name: 'Worldwide', slug: 'worldwide' }],
+      tags: ['Node.js'],
+      role: 'Backend',
+      experienceLevel: 'Senior',
+      duration: 'Full Time',
+    },
+    {
+      id: uuid(2),
+      title: 'Partner Fixture Job',
+      description: '<p>Synthetic partner job.</p>',
+      link: 'https://boards.greenhouse.io/partner/jobs/2',
+      provider: null,
+      postedAt: '2025-12-01T00:00:00.000Z',
+      createdAt: '2026-01-03T00:00:00.000Z',
+      salary: null,
+      company: { name: 'Partner Fixture Company', slug: 'partner-fixture-company' },
+      locations: [{ name: 'USA Only', slug: 'usa-only' }],
+      tags: [],
+      role: 'Backend',
+      experienceLevel: 'Senior',
+      duration: 'Full Time',
+    },
+  ])
+  const post = await harness.assertNoWork(() => harness.request('/api/v1/jobs', { method: 'POST', headers: partner() }))
+  rejectedMethod(post.status)
+})
+
+test('partner API since filters by ingestion time, not posting time', { timeout: 30000 }, async () => {
+  await harness.reset()
+  await harness.seedPartnerJobs([
+    { id: uuid(1), createdAt: '2026-02-28 23:59:59.999999', postedAt: '2026-03-10 00:00:00' },
+    { id: uuid(2), createdAt: '2026-03-01 00:00:00', postedAt: '2026-03-10 00:00:00' },
+    { id: uuid(3), createdAt: '2026-03-01 00:00:00.000001', postedAt: '2020-01-01 00:00:00' },
+    { id: uuid(4), createdAt: '2026-03-02 12:00:00', postedAt: '2020-01-01 00:00:00' },
+  ])
+  for (const since of ['2026-03-01T00:00:00Z', '2026-03-01T05:45:00+05:45', '2026-02-28T19:00:00.000-05:00']) {
+    const response = await harness.request(`/api/v1/jobs?since=${encodeURIComponent(since)}`, { headers: partner() })
+    assert.equal(response.status, 200, response.text)
+    assert.deepEqual(response.json().data.map(job => job.id), [uuid(3), uuid(4)], since)
+  }
+})
+
+test('partner API locations filter matches any listed slug', { timeout: 30000 }, async () => {
+  await harness.reset()
+  await harness.seedPartnerJobs([
+    { id: uuid(1), createdAt: '2026-01-01 00:00:01', locations: ['worldwide'] },
+    { id: uuid(2), createdAt: '2026-01-01 00:00:02', locations: ['probably-worldwide'] },
+    { id: uuid(3), createdAt: '2026-01-01 00:00:03', locations: ['usa-only'] },
+    { id: uuid(4), createdAt: '2026-01-01 00:00:04', locations: ['europe', 'worldwide'] },
+  ])
+  const response = await harness.request('/api/v1/jobs?locations=worldwide,probably-worldwide', { headers: partner() })
+  assert.equal(response.status, 200, response.text)
+  assert.deepEqual(response.json().data.map(job => job.id), [uuid(1), uuid(2), uuid(4)])
+  assert.deepEqual(response.json().data[2].locations.map(location => location.slug).sort(), ['europe', 'worldwide'])
+  const none = await harness.request('/api/v1/jobs?locations=antarctica', { headers: partner() })
+  assert.deepEqual(none.json().data, [])
+})
+
+test('partner API cursor paging returns every row once in createdAt, id order', { timeout: 30000 }, async () => {
+  await harness.reset()
+  // Includes identical timestamps (id tie-break) and rows differing only below millisecond precision.
+  const specs = [
+    { id: uuid(7), createdAt: '2026-01-01 00:00:00.123456' },
+    { id: uuid(3), createdAt: '2026-01-01 00:00:00.123456' },
+    { id: uuid(5), createdAt: '2026-01-01 00:00:00.123789' },
+    { id: uuid(1), createdAt: '2026-01-01 00:00:01' },
+    { id: uuid(2), createdAt: '2026-01-01 00:00:02' },
+    { id: uuid(6), createdAt: '2026-01-01 00:00:02' },
+    { id: uuid(4), createdAt: '2026-01-02 00:00:00' },
+  ]
+  await harness.seedPartnerJobs(specs)
+  const expected = [uuid(3), uuid(7), uuid(5), uuid(1), uuid(2), uuid(6), uuid(4)]
+  const seen = []
+  const pageSizes = []
+  let cursor = null
+  do {
+    const response = await harness.assertNoWork(() => harness.request(`/api/v1/jobs?limit=3${cursor ? `&cursor=${cursor}` : ''}`, { headers: partner() }))
+    assert.equal(response.status, 200, response.text)
+    const { data, meta } = response.json()
+    assert.equal(meta.limit, 3)
+    seen.push(...data.map(job => job.id))
+    pageSizes.push(data.length)
+    cursor = meta.nextCursor
+    assert.ok(pageSizes.length <= 4, 'Cursor paging did not terminate')
+  } while (cursor)
+  assert.deepEqual(seen, expected)
+  assert.deepEqual(pageSizes, [3, 3, 1])
+
+  const clamped = await harness.request('/api/v1/jobs?limit=1000', { headers: partner() })
+  assert.equal(clamped.json().meta.limit, 100)
+  const first = await harness.request('/api/v1/jobs?limit=2&since=2026-01-01T00:00:00.5Z', { headers: partner() })
+  assert.deepEqual(first.json().data.map(job => job.id), [uuid(1), uuid(2)])
+  const rest = await harness.request(`/api/v1/jobs?limit=2&since=2026-01-01T00:00:00.5Z&cursor=${first.json().meta.nextCursor}`, { headers: partner() })
+  assert.deepEqual(rest.json().data.map(job => job.id), [uuid(6), uuid(4)])
+})
+
+test('partner API rejects invalid since and cursor values', { timeout: 30000 }, async (t) => {
+  await harness.reset()
+  await harness.seedPartnerJobs([{ createdAt: '2026-01-01 00:00:00' }])
+  const invalid = [
+    ...['yesterday', '2026-01-01', '2026-01-01T00:00:00', '2026-02-30T00:00:00Z', '2026-01-01T24:00:00Z', ''].map(value => `since=${encodeURIComponent(value)}`),
+    ...['garbage', cursorOf('2026-01-01T00:00:00.000000Z'), cursorOf(`2026-01-01T00:00:00.000000Z|not-a-uuid`), cursorOf(`2026-13-01T00:00:00.000000Z|${uuid(1)}`), cursorOf(`2026-01-01T00:00:00+01:00|${uuid(1)}`)].map(value => `cursor=${encodeURIComponent(value)}`),
+  ]
+  for (const query of invalid) {
+    await t.test(query, async () => {
+      const response = await harness.assertNoWork(() => harness.request(`/api/v1/jobs?${query}`, { headers: partner() }))
+      assert.equal(response.status, 400, response.text)
+    })
+  }
 })
