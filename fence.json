@@ -1,13 +1,19 @@
 {
   "$schema": "https://fencesandbox.com/schemas/fence.json",
-  "extends": "code-relaxed",
+  "extends": "code",
   "network": {
     "allowedDomains": [
       "api.llmgateway.io",
       "opsapi.thedesk.tools",
       "api.anthropic.com",
       "api.openai.com",
-      "generativelanguage.googleapis.com"
+      "generativelanguage.googleapis.com",
+      "chatgpt.com",
+      "platform.claude.com",
+      "oauth2.googleapis.com",
+      "clickout-ai-ops-gateway.fly.dev",
+      "api.fireworks.ai",
+      "opencode.ai"
     ],
     "deniedDomains": [
       "169.254.169.254",
