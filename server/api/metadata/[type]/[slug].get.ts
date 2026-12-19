@@ -13,7 +13,7 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  let data = null
+  let data
 
   switch (type) {
     case 'role':
