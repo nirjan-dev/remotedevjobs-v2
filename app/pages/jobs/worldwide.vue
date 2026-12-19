@@ -6,7 +6,7 @@ useSeoMeta({
   ogDescription: 'Find remote jobs worldwide and work from anywhere with our comprehensive list of remote developer jobs. Browse opportunities of different experience levels, technology stacks, and job roles. Start your journey towards a more flexible and fulfilling work-life today!',
 })
 
-defineOgImageComponent('Default', {
+defineOgImage('Default', {
   title: 'Remote Developer Jobs Worldwide',
   description: 'Find remote jobs worldwide and work from anywhere in the globe. Browse opportunities of different experience levels, technology stacks, and job roles.',
 })

@@ -7,7 +7,7 @@ const { data, error, refresh } = await useFetch('/api/jobs', {
 })
 
 // SEO
-defineOgImageComponent('Default', {
+defineOgImage('Default', {
   title: 'remotedevjobs.net',
   description: 'Browse curated remote software development jobs from top companies worldwide.',
 })

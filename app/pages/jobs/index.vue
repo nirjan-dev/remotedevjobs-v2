@@ -6,7 +6,7 @@ useSeoMeta({
   ogDescription: 'Remote Dev Jobs offers top-quality remote software engineering jobs, as well as junior developer and web developer roles. Explore our listings and find your perfect software engineer remote job today!.',
 })
 
-defineOgImageComponent('Default', {
+defineOgImage('Default', {
   title: 'Remote Dev Jobs',
   description: 'Browse curated remote software development jobs from top companies worldwide.',
 })
