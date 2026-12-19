@@ -32,7 +32,7 @@ useSeoMeta({
       >
         <UCard
           class="h-full hover:ring-2 hover:ring-primary-500 transition-all duration-200 flex flex-col"
-          :ui="{ header: { padding: 'p-0 sm:p-0' }, body: { base: 'flex-1' } }"
+          :ui="{ header: 'p-0 sm:p-0', body: 'flex-1' }"
         >
           <template #header>
             <div class="aspect-video w-full overflow-hidden rounded-t-lg bg-gray-100 dark:bg-gray-800">

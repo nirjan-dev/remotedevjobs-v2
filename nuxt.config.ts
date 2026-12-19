@@ -38,9 +38,13 @@ export default defineNuxtConfig({
     registry: {
       clarity: {
         id: 'gezr3qvknq',
+        trigger: 'onNuxtReady',
+        bundle: false,
       },
       googleAnalytics: {
         id: 'G-QY0M8DZKCN',
+        trigger: 'onNuxtReady',
+        bundle: false,
       },
     },
   },

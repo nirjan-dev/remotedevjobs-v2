@@ -22,34 +22,39 @@
     "docker:up": "docker compose up -d"
   },
   "dependencies": {
-    "@nuxt/image": "2.0.0",
-    "@nuxt/scripts": "0.13.1",
-    "@nuxtjs/mdc": "^0.19.1",
-    "@unhead/vue": "^2.0.19",
+    "@nuxt/image": "2.2.1",
+    "@nuxt/scripts": "1.4.1",
+    "@nuxtjs/mdc": "^0.23.6",
+    "@unhead/vue": "^3.5.5",
     "dotenv": "^17.2.3",
     "drizzle-orm": "^0.45.1",
     "marked": "^17.0.1",
-    "nuxt": "^4.2.2",
+    "nuxt": "^4.7.1",
     "pg": "^8.16.3",
-    "tailwindcss": "^4.1.18",
-    "vue": "^3.5.25",
-    "vue-router": "^4.6.3"
+    "tailwindcss": "^4.3.5",
+    "vue": "^3.5.48",
+    "vue-router": "^5.7.5"
   },
   "engines": {
     "node": "24"
   },
   "packageManager": "pnpm@10.26.0+sha512.3b3f6c725ebe712506c0ab1ad4133cf86b1f4b687effce62a9b38b4d72e3954242e643190fc51fa1642949c735f403debd44f5cb0edd657abe63a8b6a7e1e402",
   "devDependencies": {
-    "@nuxt/content": "^3.9.0",
-    "@nuxt/eslint": "^1.12.1",
-    "@nuxt/ui": "^4.2.1",
-    "@nuxtjs/seo": "^3.3.0",
+    "@nuxt/content": "^3.17.0",
+    "@nuxt/devtools": "^3.4.4",
+    "@nuxt/eslint": "^1.17.0",
+    "@nuxt/ui": "^4.13.3",
+    "@nuxtjs/seo": "^5.3.16",
+    "@resvg/resvg-js": "^2.6.2",
     "@types/pg": "^8.16.0",
     "drizzle-kit": "^0.31.8",
-    "eslint": "^9.39.2",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.17.0",
     "lefthook": "^2.0.11",
+    "satori": "^0.64.3",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3",
-    "vue-tsc": "^3.1.8"
+    "unstorage": "^1.17.6",
+    "vue-tsc": "^3.4.3"
   }
 }

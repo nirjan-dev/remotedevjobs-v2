@@ -1,34 +1,28 @@
 <script lang="ts" setup>
-import { computed } from 'vue'
-
-const props = withDefaults(defineProps<{ title?: string, description?: string }>(), {
-  title: 'title',
-  description: 'description',
-
-})
-
-const title = computed(() => props.title.slice(0, 60))
+const props = defineProps<{ title: string, description: string }>()
 </script>
 
 <template>
   <div class="w-full h-full flex flex-col justify-center bg-[#212121]">
-    <div class="w-[600px] pl-[100px]">
+    <div class="w-full pl-[100px] pr-[100px] pt-[60px]">
       <h1
-        class="w-[600px] m-0 text-[75px] font-semibold mb-4 mt-4 text-white"
+        class="w-[1000px] m-0 text-[75px] font-bold mb-4 mt-4 text-white"
         style="display: block; line-clamp: 2; text-overflow: ellipsis;"
       >
-        {{ title }}
+        {{ props.title.slice(0, 60) }}
       </h1>
       <p
-        class="text-[32px] text-[#E4E4E7] leading-tight"
+        class="w-[600px] text-[32px] text-[#E4E4E7] leading-tight"
         style="display: block; line-clamp: 3; text-overflow: ellipsis;"
       >
-        {{ description }}
+        {{ props.description }}
       </p>
     </div>
 
     <svg
-      class="absolute top-[25px] right-[200px]"
+      class="absolute top-[25px] left-[116px]"
+      width="884"
+      height="90"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       viewBox="0 0 884 90"
