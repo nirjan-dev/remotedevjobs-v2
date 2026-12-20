@@ -1,5 +1,7 @@
 minimumReleaseAge: 1440
 overrides:
+  # Drizzle Kit's legacy TypeScript loader pins esbuild 0.18. Use Kit's patched 0.25 build.
+  '@esbuild-kit/core-utils@3.3.2>esbuild': 0.25.12
   # Upstream 3.0.0 supports tar 8. Replace the pinned commit once published to npm.
   '@vercel/nft@1.11.23>@mapbox/node-pre-gyp': https://codeload.github.com/mapbox/node-pre-gyp/tar.gz/e39452083f17b598dcdc2ab06f04bba02be12114
   # Same readdir-glob implementation with minimatch 11 and Node >=20.
